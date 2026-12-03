@@ -172,3 +172,14 @@ test("sheets are recognised by their headings when the names don't match (Apple 
   const bad = await validateWorkbook(await buildWorkbook({ creators: { headers: ["a", "b", "c"], rows: [[1, 2, 3]] }, invitations: { headers: ["x", "y"], rows: [[1, 2]] }, creatorsName: "Sheet 1", invitationsName: "Sheet 2" }), "n.xlsx");
   assert.ok(!bad.ok && bad.errors.some((e) => e.code === "E05"));
 });
+
+test("invite IDs that cannot be used in an email subject are rejected up front (E25), not as a crash", async () => {
+  const { buildWorkbook, CREATOR_HEADERS, INVITE_HEADERS } = await import("./build.ts");
+  const mk = (id: string) => buildWorkbook({ creators: { headers: CREATOR_HEADERS, rows: [["C-1", "A", "a@example.com", "x", 12000, 15000]] }, invitations: { headers: INVITE_HEADERS, rows: [[id, "C-1", "QA", "S", "1 Reel", "2026-12-31", "m@example.com"]] } });
+  for (const bad of ["INV 001", "ABC-001", "001", "INV-001/A", "INV-É1", "INV-1.2", "INV-001'; --", "INV-" + "9".repeat(60)]) {
+    const r: any = await validateWorkbook(await mk(bad), "t.xlsx");
+    assert.equal(r.ok, false, bad);
+    assert.ok(r.errors.some((e: any) => e.code === "E25"), bad);
+  }
+  for (const ok of ["INV-001", "inv-001", "INV-A_b-9"]) assert.equal(((await validateWorkbook(await mk(ok), "t.xlsx")) as any).ok, true, ok);
+});

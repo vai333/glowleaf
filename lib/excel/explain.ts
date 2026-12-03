@@ -116,6 +116,10 @@ export function explain(e: VError): Explained {
       why = "GlowLeaf couldn't open that Google Sheets link. Usually the sheet is private, so Google refuses to share it.";
       fix = "In Google Sheets, press Share, set General access to \"Anyone with the link\" (Viewer), and paste the link again.";
       break;
+    case "E25":
+      why = "Every email subject starts with the invite ID in square brackets, like [INV-001], and replies are matched by it. IDs with spaces, slashes, dots, accents or other symbols can't be used safely.";
+      fix = "Rename it like INV-001: the letters INV, a dash, then letters or digits only.";
+      break;
     case "E99":
       why = "Something went wrong on our side while saving, so GlowLeaf stopped before sending anything.";
       fix = "Try again in a moment. Nobody was emailed.";

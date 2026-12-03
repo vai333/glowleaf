@@ -34,8 +34,10 @@ export function stripQuoted(raw: string): { clean: string; stripped: boolean } {
 
 const OPT_OUT_RE =
   /(stop (emailing|mailing|contacting|sending|messaging)|don'?t (email|mail|contact|message|write to) me|do not (email|mail|contact|message) me|unsubscribe|remove me|take me off|opt[- ]?out|no more (emails?|mails?)|please stop\b|mujhe mail mat|mail mat karo|email mat karo|mat bhejo|never (email|contact) me again|not to be (emailed|contacted))/i;
+// Our own footer tells creators to "just reply stop", so a bare STOP must be honoured.
+const BARE_STOP_RE = /^\W*(stop|unsubscribe|opt[- ]?out|remove)(\s+(please|pls|plz|now|thanks|thank you))?\W*$/i;
 export function hasOptOut(text: string): boolean {
-  return OPT_OUT_RE.test(text);
+  return OPT_OUT_RE.test(text) || BARE_STOP_RE.test(text.trim());
 }
 
 export type ExtraTerm = "exclusivity" | "usage_rights" | "conditional" | "change_request" | null;
@@ -43,7 +45,7 @@ const EXCL_RE = /(exclusiv|non[- ]?compete|competitor brands?|other (skincare )?
 const USAGE_RE =
   /(usage rights?|ad(s|vert\w*)? rights?|paid (ads?|usage|promotion)|run (it|this|the (content|video|reel)) (as|in) (an? )?ads?|whitelist\w*|spark ads?|boost\w* (the )?(post|content|reel)|content (reuse|usage|rights)|re-?use (the |my )?(content|video|reel|footage)|repurpos\w*|licen[cs]e (the )?(content|video)|your (website|social|channels?) (usage|use)|use (my|the) (content|video|reel) (on|for|in) (your|ads?|website))/i;
 const COND_RE = /\b(only if|provided that|on (the )?condition|as long as you|if you (also )?(send|ship|pay|give|provide)|advance (payment|of)|\d+\s*%\s*advance|half (payment )?(in )?advance|upfront)\b/i;
-const CHANGE_RE = /\b(change (the )?(deadline|date|deliverable)|different (deliverable|format|deadline)|can i post (on|by|after)|post (it )?(on|after) the \d|instead of (a )?(reel|story|post|video))\b/i;
+const CHANGE_RE = /\b(change (the )?(deadline|date|deliverable)|different (deliverable|format|deadline)|can i post (on|by|after)|post (it )?(on|after) the \d|instead of (a |an |one |\d+ )?(reels?|stor(y|ies)|posts?|videos?)|in place of (a |an |one |\d+ )?(reels?|stor(y|ies)|posts?|videos?)|rather than (a |an |one |\d+ )?(reels?|stor(y|ies)|posts?|videos?)|(extra|additional|more) (reels?|stor(y|ies)|posts?|videos?)|only (1|one|a) (reel|story|post|video)|(reels?|stor(y|ies)|posts?|videos?) instead\b|instead of (1|one|\d+)\b)\b/i;
 
 export function extraTermSignal(text: string): ExtraTerm {
   if (EXCL_RE.test(text)) return "exclusivity";

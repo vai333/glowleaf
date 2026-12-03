@@ -266,6 +266,11 @@ export async function validateWorkbook(buf: Buffer, fileName: string): Promise<V
       }
     }
   }
+  for (const iv of iraws) {
+    const idv = iv.id.value;
+    if (idv && !iv.id.formula && !/^INV-[A-Za-z0-9_-]{1,40}$/i.test(idv))
+      E("E25", is.name, iv.row, "Invite ID", `Sheet "${is.name}", row ${iv.row}, "Invite ID": "${idv.slice(0, 40)}" isn't in the INV-001 format (INV-, then letters, digits, - or _ only).`);
+  }
   for (const [, rows] of inviteIds) {
     if (rows.length > 1) {
       const code = iraws.find((x) => x.row === rows[0])!.id.value;
