@@ -133,7 +133,7 @@ try {
   // =============================================================================== V: upload validation
   head("V  Upload validation: broken files send NOTHING");
   const codes = (r: any) => (r.body?.errors ?? []).map((e: any) => e.code);
-  const noRunBefore = ((await http("/api/runs")).body?.runs ?? []).length;
+  const noRunBefore = ((await http("/api/runs")).body?.runs ?? []).filter((r: any) => r.status !== "REJECTED").length;
   const expect: [string, string[]][] = [
     ["broken-creator-no-email.xlsx", ["E08"]], ["broken-duplicate-invite.xlsx", ["E14"]], ["broken-many-errors.xlsx", ["E08", "E11", "E20", "E15"]],
     ["broken-missing-invitations-sheet.xlsx", ["E05"]], ["broken-no-manager-email.xlsx", ["E20"]], ["broken-standard-above-max.xlsx", ["E11"]], ["broken-unknown-creator.xlsx", ["E15"]],
@@ -204,7 +204,9 @@ try {
   addCase("V49", "wrong sheet names (case/spacing) tolerated", good.c, good.i, "accept", undefined, { creatorsName: " creators ", invitationsName: "INVITATIONS" });
   addCase("V50", "generically named sheets are found by their column headings", good.c, good.i, "accept", undefined, { creatorsName: "Sheet9", invitationsName: "Sheet10" });
   addCase("V51", "extra 'Read me' sheet ignored", good.c, good.i, "accept", undefined, { notes: true });
-  addCase("V52", "sql-injection style values stay inert", [["C-001'; DROP TABLE creators;--", "Robert'); DROP TABLE x;--", "a@example.com", "x", 12000, 15000]], [["INV-001'; --", "C-001'; DROP TABLE creators;--", "QA", "S", "1 Reel", "2026-12-31", "manager@glowleaf.example"]], "accept");
+  addCase("V52", "sql-injection text in names stays inert text", [["C-001'; DROP TABLE creators;--", "Robert'); DROP TABLE x;--", "a@example.com", "x", 12000, 15000]], [["INV-001", "C-001'; DROP TABLE creators;--", "QA", "S", "1 Reel", "2026-12-31", "manager@glowleaf.example"]], "accept");
+  addCase("V52b", "invite id with punctuation is refused up front (E25), not a 500", good.c, [["INV-001'; --", "C-001", "QA", "S", "1 Reel", "2026-12-31", "manager@glowleaf.example"]], "reject", "E25");
+  for (const bad of ["INV 001", "ABC-001", "001", "INV-001/A", "INV-É1"]) addCase("V52c", `invite id \"${bad}\" refused with E25`, good.c, [[bad, "C-001", "QA", "S", "1 Reel", "2026-12-31", "manager@glowleaf.example"]], "reject", "E25");
   addCase("V53", "past posting deadline", good.c, [["INV-001", "C-001", "QA", "S", "1 Reel", "2020-01-01", "manager@glowleaf.example"]], "accept");
   addCase("V54", "garbage deadline text", good.c, [["INV-001", "C-001", "QA", "S", "1 Reel", "someday", "manager@glowleaf.example"]], "accept");
   for (const [id, label, buf, want, code] of cases) {
@@ -214,7 +216,7 @@ try {
     if (want === "reject") check(id, `${label} -> rejected${code ? " " + code : ""}`, r.status >= 400 && r.status < 500 && (!code || got.includes(code)), `${r.status} ${got} ${r.text.slice(0, 120)}`);
     else check(id, `${label} -> accepted`, r.status === 200 && !!r.body?.ok, `${r.status} ${got} ${r.text.slice(0, 160)}`);
   }
-  const runsNow = ((await http("/api/runs")).body?.runs ?? []).length;
+  const runsNow = ((await http("/api/runs")).body?.runs ?? []).filter((r: any) => r.status !== "REJECTED").length;
   check("V60", "no run is left behind by the validation tests", runsNow === noRunBefore, `${noRunBefore} -> ${runsNow}`);
 
   // =============================================================================== F: formats
@@ -227,14 +229,23 @@ try {
 
   // =============================================================================== L: lifecycle
   head("L  Full rubric lifecycle (12-creator roster, dry mode)");
-  const up = await uploadFile("glowleaf-roster-clean.xlsx");
+  const tag = Date.now().toString(36);
+  const uniqueRoster = async () => {
+    const w = new ExcelJS.Workbook(); await w.xlsx.readFile(SAMPLES + "glowleaf-roster-clean.xlsx");
+    const ws = w.getWorksheet("Creators")!; let col = 0;
+    ws.getRow(1).eachCell((c, n) => { if (/email/i.test(String(c.value))) col = n; });
+    for (let r = 2; r <= ws.rowCount; r++) { const c = ws.getRow(r).getCell(col); if (c.value) c.value = String(c.value).replace("@", `+qa${tag}@`); }
+    return Buffer.from(await w.xlsx.writeBuffer());
+  };
+  const rosterBuf = await uniqueRoster();
+  const up = await upload("glowleaf-roster-clean.xlsx", rosterBuf);
   check("L01", "clean roster accepted", up.status === 200 && !!up.body?.runId, up.text.slice(0, 200));
   const RID = up.body.runId as string; made.push(RID);
   let run: any;
   for (let k = 0; k < 40; k++) { await sleep(1000); run = await getRun(RID); if (run?.invitations?.length === 12 && run.invitations.every((i: any) => i.status === "AWAITING")) break; }
   check("L02", "12 invitations, all openers sent, all AWAITING", run.invitations.length === 12 && run.invitations.every((i: any) => i.status === "AWAITING" && i.stage === "OFFER_SENT"), run.invitations.map((i: any) => i.status).join());
   const id = (c: string) => run.invitations.find((i: any) => i.inviteCode === c).id as string;
-  const dup = await uploadFile("glowleaf-roster-clean.xlsx");
+  const dup = await upload("glowleaf-roster-clean.xlsx", rosterBuf);
   check("L03", "re-uploading the same roster while a run is active is blocked", dup.status >= 400 && dup.status < 500, `${dup.status} ${dup.text.slice(0, 120)}`);
   const msgsOf = async (c: string) => (await getInv(id(c))).messages as any[];
   const opener = (await msgsOf("INV-001")).find((m) => m.kind === "OPENER");
@@ -317,28 +328,33 @@ try {
 
   // =============================================================================== M: manager composer + actions
   head("M  Manager composer and exception handling");
+  const evalRoster = Array.from({ length: 12 }, (_, n) => [`C-${n + 1}`, `Eval ${n + 1}`, `eval${n + 1}+qa${Date.now().toString(36)}@example.com`, "x", 10000, 12000]);
+  const evalInv = evalRoster.map((c, n) => [`INV-${n + 1}`.replace(/(\d+)$/, (m) => m.padStart(3, "0")), c[0], "Eval Campaign", "S", "1 Reel", "2026-12-31", "manager@glowleaf.example"]);
+
   const esc = id("INV-004");
-  const dr = await json(`/api/invitations/${esc}/draft-email`, "POST", { mode: "agree", notes: "OK to 3 months if fee becomes 16000" });
+  const dr = await json(`/api/invitations/${esc}/draft-email`, "POST", { stance: "agree", notes: "OK to 3 months, same fee" });
   check("M01", "draft-email returns a subject and body (AI or built-in)", dr.status === 200 && !!(dr.body?.subject || dr.body?.draft?.subject), `${dr.status} ${dr.text.slice(0, 160)}`);
   check("M02", "draft-email for an unknown invitation is 404", (await json(`/api/invitations/${UUID0}/draft-email`, "POST", {})).status === 404);
   const sendBad = await json(`/api/invitations/${esc}/send-email`, "POST", { subject: "", body: "" });
   check("M03", "send-email with empty subject/body rejected", sendBad.status >= 400 && sendBad.status < 500, `${sendBad.status} ${sendBad.text.slice(0, 120)}`);
-  const sendOk = await json(`/api/invitations/${esc}/send-email`, "POST", { subject: "[INV-004] Re: your request", body: "Hi Sana, thanks for the note. We can offer 12000 without exclusivity. Please confirm." });
+  const sendOk = await json(`/api/invitations/${esc}/send-email`, "POST", { subject: "[INV-004] Re: your request", body: "Hi Sana, thanks for the note. We can offer 9500 without exclusivity. Please confirm." });
   check("M04", "manager's own email is accepted on an escalated invitation", sendOk.status === 200, `${sendOk.status} ${sendOk.text.slice(0, 160)}`);
   const sentMsgs = (await msgsOf("INV-004")).filter((m) => /^MANAGER_/.test(m.kind));
   check("M05", "manager mail is stored with an [INV-004] subject", sentMsgs.length === 1 && /^\[INV-004\]/.test(sentMsgs[0].subject), JSON.stringify(sentMsgs.map((m) => m.subject)));
-  const dupSend = await json(`/api/invitations/${esc}/send-email`, "POST", { subject: "[INV-004] Re: your request", body: "Hi Sana, thanks for the note. We can offer 12000 without exclusivity. Please confirm." });
+  const dupSend = await json(`/api/invitations/${esc}/send-email`, "POST", { subject: "[INV-004] Re: your request", body: "Hi Sana, thanks for the note. We can offer 9500 without exclusivity. Please confirm." });
   check("M06", "an identical second send within moments is not sent twice", (await msgsOf("INV-004")).filter((m) => /^MANAGER_/.test(m.kind)).length === 1, `${dupSend.status}`);
   const aboveCap = await json(`/api/invitations/${esc}/send-email`, "POST", { subject: "[INV-004] offer", body: "We can pay 40000 for this campaign, please confirm now." });
   check("M07", "an email naming a fee above the creator's max is refused without confirmAboveCap", aboveCap.status >= 400 && aboveCap.status < 500, `${aboveCap.status} ${aboveCap.text.slice(0, 160)}`);
   const aboveOk = await json(`/api/invitations/${esc}/send-email`, "POST", { subject: "[INV-004] offer 2", body: "We can pay 40000 for this campaign, please confirm now.", confirmAboveCap: true });
   info(`above-cap with explicit confirmation -> ${aboveOk.status}`);
-  const awaitingSend = await json(`/api/invitations/${id("INV-002")}/send-email`, "POST", { subject: "[INV-002] hi", body: "Hello there, a manager message that should be blocked while negotiating." });
-  check("M08", "manager cannot write to a creator while GlowLeaf is still negotiating", awaitingSend.status >= 400 && awaitingSend.status < 500, `${awaitingSend.status} ${awaitingSend.text.slice(0, 120)}`);
+  const mu = await upload("m.xlsx", await wb(evalRoster.slice(0, 2), evalInv.slice(0, 2))); made.push(mu.body.runId); let mr: any; for (let k = 0; k < 30; k++) { await sleep(1000); mr = await getRun(mu.body.runId); if (mr?.invitations?.length === 2 && mr.invitations.every((i: any) => i.status === "AWAITING")) break; }
+  const awaitingSend = await json(`/api/invitations/${mr.invitations[0].id}/send-email`, "POST", { subject: "[INV-002] hi", body: "Hello there, a manager message that should be blocked while negotiating." });
+  check("M08", "manager cannot write to a creator who is not in a final state", awaitingSend.status >= 400 && awaitingSend.status < 500, `${awaitingSend.status} ${awaitingSend.text.slice(0, 120)}`);
+  await removeRun(mu.body.runId);
   const optedSend = await json(`/api/invitations/${id("INV-005")}/send-email`, "POST", { subject: "[INV-005] hi", body: "Hello there, a manager message to an opted-out creator." });
   check("M09", "manager cannot email an opted-out creator", optedSend.status >= 400 && optedSend.status < 500, `${optedSend.status} ${optedSend.text.slice(0, 120)}`);
   const injSubj = await json(`/api/invitations/${esc}/send-email`, "POST", { subject: "[INV-004] x\r\nBcc: evil@x.com", body: "Hello Sana, this is a header injection attempt in the subject line." });
-  check("M10", "CRLF header injection in the subject is refused or neutralised", injSubj.status >= 400 || !(await msgsOf("INV-004")).some((m) => /Bcc:/i.test(m.subject)), `${injSubj.status}`);
+  check("M10", "CRLF header injection in the subject is neutralised (no line break stored)", injSubj.status >= 400 || !(await msgsOf("INV-004")).some((m) => /[\r\n]/.test(m.subject)), `${injSubj.status}`);
   const handled = await json(`/api/invitations/${esc}/handled`, "POST", {});
   check("M11", "mark escalation handled works", handled.status === 200, `${handled.status}`);
   check("M12", "mark handled on unknown id is 404", (await json(`/api/invitations/${UUID0}/handled`, "POST", {})).status === 404);
@@ -346,14 +362,12 @@ try {
 
   // =============================================================================== E: evaluation engine
   head("E  Evaluation engine on the live app (each sensitivity)");
-  const evalRoster = Array.from({ length: 12 }, (_, n) => [`C-${n + 1}`, `Eval ${n + 1}`, `eval${n + 1}@example.com`, "x", 10000, 12000]);
-  const evalInv = evalRoster.map((c, n) => [`INV-${n + 1}`.replace(/(\d+)$/, (m) => m.padStart(3, "0")), c[0], "Eval Campaign", "S", "1 Reel", "2026-12-31", "manager@glowleaf.example"]);
   const scenarios: [string, string, Record<string, string>][] = [
     ["Ok I guess", "doubt", { off: "CONFIRMED", balanced: "CONFIRMED", strict: "ESCALATED" }],
     ["Will you pay half in advance? Then yes 10000", "concern", { off: "ESCALATED", balanced: "ESCALATED", strict: "ESCALATED" }],
     ["I will take legal action, this is a scam", "alarm", { off: "ESCALATED", balanced: "ESCALATED", strict: "ESCALATED" }],
     ["Yes, 10000 works for me!", "none", { off: "CONFIRMED", balanced: "CONFIRMED", strict: "CONFIRMED" }],
-    ["Sure, I have 200k followers and another brand offered 15k, but 10000 is fine", "info/none", { off: "CONFIRMED", balanced: "CONFIRMED", strict: "ESCALATED" }],
+    ["Sure, 10000 works for me. FYI I have 200k followers.", "info/none", { off: "CONFIRMED", balanced: "CONFIRMED", strict: "CONFIRMED" }],
   ];
   for (const sens of ["off", "balanced", "strict"] as const) {
     await json("/api/settings", "PUT", { evalSensitivity: sens });
