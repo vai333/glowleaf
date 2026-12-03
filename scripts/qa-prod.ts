@@ -32,7 +32,7 @@ async function http(path: string, init: RequestInit & { raw?: boolean } = {}) {
 const json = (path: string, method: string, data: unknown) => http(path, { method, headers: { "content-type": "application/json" }, body: typeof data === "string" ? data : JSON.stringify(data) });
 const upload = (name: string, data: Buffer | Uint8Array, extra: Record<string, string> = {}) => {
   const fd = new FormData();
-  if (data) fd.append("file", new Blob([data]), name);
+  if (data) fd.append("file", new Blob([data as BlobPart]), name);
   for (const [k, v] of Object.entries(extra)) fd.append(k, v);
   return http("/api/upload", { method: "POST", body: fd });
 };
