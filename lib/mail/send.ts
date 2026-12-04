@@ -136,7 +136,7 @@ async function sendViaGmail(a: SendArgs): Promise<SendResult> {
       references: a.inReplyTo ? [a.inReplyTo] : undefined,
       inline: parts.filter((p) => p.cid),
       attachments: parts.filter((p) => !p.cid),
-      headers: { "X-GlowLeaf-Message": a.id },
+      headers: { "X-GlowLeaf-Message": a.id, ...(a.replyTo && /\+inv-/i.test(a.replyTo) ? { "List-Unsubscribe": `<mailto:${a.replyTo}?subject=stop>` } : {}) },
     });
   } catch (e) {
     return { ok: false, retry: false, error: `invalid email: ${(e as Error).message}` };
@@ -203,7 +203,6 @@ export async function flushOutbox(limit = 25): Promise<{ sent: number; failed: n
     }
     // The designed email carries the logo inline; offers and confirmations carry the PDF agreement.
     const attachments: Attachment[] = [];
-    if (m.body_html) attachments.push({ filename: "glowleaf-logo.png", content: LEAF_PNG_BASE64, content_id: LOGO_CID, content_type: "image/png" });
     if (m.attach_pdf) {
       try {
         const data = await contractForMessage(m);

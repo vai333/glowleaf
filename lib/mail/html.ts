@@ -27,6 +27,8 @@ const SANS = "'Helvetica Neue',Helvetica,Arial,sans-serif";
 const DISPLAY = "Impact,'Arial Narrow Bold','Arial Black',sans-serif";
 
 export const LOGO_CID = "glowleaf-logo";
+// Hosted (not attached) so every mail app shows it and no stray attachment appears.
+export const LOGO_URL = `${(process.env.APP_BASE_URL || "https://glowleaf-psi.vercel.app").replace(/\/$/, "")}/glowleaf-leaf.png`;
 export const TEST_NOTE_MARKER = "<!--TESTNOTE-->";
 
 export function layout(o: { preheader: string; body: string; footer?: string }): string {
@@ -34,16 +36,16 @@ export function layout(o: { preheader: string; body: string; footer?: string }):
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>GlowLeaf</title></head>
 <body style="margin:0;padding:0;background:${COLORS.paper};-webkit-text-size-adjust:100%;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">${pre}${"&nbsp;&zwnj;".repeat(20)}</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">${pre}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${COLORS.paper};"><tr><td align="center" style="padding:24px 12px;">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;">
-<tr><td bgcolor="${COLORS.ink}" style="background:${COLORS.ink};border-radius:20px 20px 0 0;padding:16px 24px;">
+<tr><td bgcolor="${COLORS.card}" style="background:${COLORS.card};border-top:5px solid ${COLORS.mint};border-radius:20px 20px 0 0;padding:20px 26px 6px;">
   <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-    <td style="vertical-align:middle;padding-right:10px;"><img src="cid:${LOGO_CID}" width="30" height="30" alt="" style="display:block;border:0;"></td>
-    <td style="vertical-align:middle;font-family:${DISPLAY};font-size:22px;letter-spacing:1px;text-transform:uppercase;color:${COLORS.paper};">GlowLeaf</td>
+    <td style="vertical-align:middle;padding-right:10px;"><img src="${LOGO_URL}" width="36" height="36" alt="" style="display:block;border:0;width:36px;height:36px;"></td>
+    <td style="vertical-align:middle;font-family:${DISPLAY};font-size:24px;letter-spacing:1px;text-transform:uppercase;color:${COLORS.ink};">GlowLeaf</td>
   </tr></table>
 </td></tr>
-<tr><td bgcolor="${COLORS.card}" style="background:${COLORS.card};border-radius:0 0 20px 20px;padding:30px 26px 28px;font-family:${SANS};color:${COLORS.text};">
+<tr><td bgcolor="${COLORS.card}" style="background:${COLORS.card};border-radius:0 0 20px 20px;padding:14px 26px 28px;font-family:${SANS};color:${COLORS.text};">
 ${o.body}
 </td></tr>
 <tr><td style="padding:18px 8px 0;text-align:center;font-family:${SANS};font-size:12px;line-height:1.6;color:${COLORS.muted};">
@@ -102,4 +104,12 @@ export function check(): string {
 
 export function mailto(to: string, subject: string, body: string): string {
   return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+/** A plain, easy list: one short line per point, no numbers or columns. */
+export function bullets(items: string[]): string {
+  const rows = items
+    .map((t) => `<tr><td valign="top" width="22" style="padding:0 0 8px;font-family:${SANS};font-size:16px;line-height:1.5;color:${COLORS.deep};font-weight:700;">&#8226;</td><td style="padding:0 0 8px;font-family:${SANS};font-size:15px;line-height:1.5;color:${COLORS.text};">${esc(t)}</td></tr>`)
+    .join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;">${rows}</table>`;
 }

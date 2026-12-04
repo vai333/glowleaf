@@ -5,7 +5,7 @@
 
 import { formatInr } from "../domain/money.ts";
 import type { OutKind } from "../domain/decide.ts";
-import { button, card, check, esc, eyebrow, h1, layout, mailto, p, small, steps } from "./html.ts";
+import { bullets, button, card, check, esc, eyebrow, h1, layout, mailto, p, small } from "./html.ts";
 import { paymentShort, type Terms } from "./terms.ts";
 
 export type TplCtx = {
@@ -102,7 +102,8 @@ export function renderCreatorEmail(kind: CreatorKind, c: TplCtx): Email {
           p(intro) +
           card(rows(c, fee)) +
           buttons(subject, `Accept ${inr(fee)}`) +
-          steps(["Reply YES (or just say you're in)", "We confirm it right away", "You create and post"]) +
+          p("To accept, just reply to this email with “Yes”. That is all you need to do.", { size: 15, mb: 6 }) +
+          small("Want a different fee, or have a question? Reply with your number or your question and we will get back to you.") +
           small(attached),
       });
       const text = `${hi}
@@ -255,7 +256,7 @@ ${sign}`;
           p(thanks) +
           card(rows(c, fee)) +
           eyebrow("What happens next", "#5c6155") +
-          steps([`Our brand manager (${c.managerEmail}) emails product dispatch and the brief`, `Create and post by ${prettyDate(c.postDeadline)}`, "Send your invoice and get paid on time"]) +
+          bullets([`Our brand manager (${c.managerEmail}) will send you the product and the brief.`, `Please post by ${prettyDate(c.postDeadline)}.`, "After you post, send us your invoice and we will pay you within the time in your agreement."]) +
           small("Your confirmed agreement is attached as a PDF for your records."),
       });
       const text = `${hi}
@@ -267,9 +268,9 @@ You're confirmed!
 ${factsText(c, fee)}
 
 WHAT HAPPENS NEXT
-  1. Our brand manager (${c.managerEmail}) emails product dispatch and the brief.
-  2. You create and post by ${prettyDate(c.postDeadline)}.
-  3. You send your invoice and get paid on time.
+  - Our brand manager (${c.managerEmail}) will send you the product and the brief.
+  - Please post by ${prettyDate(c.postDeadline)}.
+  - After you post, send us your invoice and we will pay you within the time in your agreement.
 
 Your confirmed agreement is attached as a PDF.
 

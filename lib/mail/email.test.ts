@@ -29,7 +29,7 @@ test("every creator email: subject starts with [INV-xxx], has a designed HTML an
     const e = renderCreatorEmail(k, ctx());
     assert.match(e.subject, /^\[INV-001\] /, k);
     assert.ok(e.html && e.html.startsWith("<!doctype html>"), k);
-    assert.ok(e.html!.includes("cid:glowleaf-logo") && e.html!.includes("<!--TESTNOTE-->"), k);
+    assert.ok(e.html!.includes("/glowleaf-leaf.png") && !e.html!.includes("cid:") && e.html!.includes("<!--TESTNOTE-->"), k);
     assert.ok(e.text.split(/\s+/).length < 120, `${k} text too long: ${e.text.split(/\s+/).length} words`);
     assert.ok(!/undefined|\[object|NaN/.test(e.text + e.html), k);
   }
