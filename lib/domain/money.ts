@@ -31,9 +31,29 @@ function wordsToNumber(words: string): number | null {
     if (p in ONES) n += ONES[p];
     else if (p in TENS) n += TENS[p];
     else if (p === "and") continue;
+    else if (p === "hundred") n = (n === 0 ? 1 : n) * 100;
     else return null;
   }
   return n > 0 ? n : null;
+}
+
+// The part after "thousand": "five hundred", "five hundred fifty", or plain digits like "500".
+const WORDS = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
+const TAIL_WORDS = new RegExp(`^\\s*(?:and\\s+)?((?:(?:${WORDS}|hundred|and)[\\s-]*)*\\bhundred(?:[\\s-]+(?:and[\\s-]+)?(?:(?:${WORDS})[\\s-]*)*)?)`, "i");
+const TAIL_DIGITS = /^\s*(?:and\s+)?(\d{1,3})(?![\d,.]|\s*(?:%|k\b|thousand|lakh|reels?|stories|story|posts?|videos?|days?|months?|weeks?|hours?|followers?|st\b|nd\b|rd\b|th\b))/i;
+function addTail(value: number, rest: string): number {
+  if (value % 1000 !== 0) return value;
+  const w = TAIL_WORDS.exec(rest);
+  if (w) {
+    const n = wordsToNumber(w[1]);
+    if (n != null && n > 0 && n < 1000) return value + n;
+  }
+  const d = TAIL_DIGITS.exec(rest);
+  if (d) {
+    const n = parseInt(d[1], 10);
+    if (n > 0 && n < 1000) return value + n;
+  }
+  return value;
 }
 
 const NOT_MONEY_AFTER =
@@ -49,7 +69,7 @@ export function extractAmounts(rawText: string): AmountSignals {
 
   // Numeric: optional currency, number with commas/decimals, optional multiplier suffix.
   const numRe =
-    /(?<cur>(?<![a-z])(?:₹|rs\.?|inr|\$|usd|eur|€|aed))?\s*(?<num>\d[\d,]*(?:\.\d+)?)\s*(?<suf>k\b|thousand\b|hazaar\b|hazar\b|hajar\b|lakhs?\b|lacs?\b|l\b|\/-)?/gi;
+    /(?<cur>(?<![a-z])(?:₹|rs\.?|inr|\$|usd|eur|€|aed))?\s*(?<num>\d[\d,]*(?:\.\d+)?)\s*(?<suf>k\b|thousand\b|thou\b|grand\b|haz+a+r\b|haj+a+r\b|हज़ार|हजार|lakhs?\b|lacs?\b|l\b|\/-)?/gi;
   let m: RegExpExecArray | null;
   const rangeSpans: Array<[number, number]> = [];
   while ((m = numRe.exec(text))) {
@@ -60,8 +80,10 @@ export function extractAmounts(rawText: string): AmountSignals {
     if (!Number.isFinite(value)) continue;
     const suf = (g.suf || "").toLowerCase();
     const cur = (g.cur || "").toLowerCase();
-    if (suf === "k" || suf === "thousand" || suf.startsWith("haz") || suf === "hajar") value *= 1000;
+    const thousandWord = suf === "thousand" || suf === "thou" || suf === "grand" || suf.startsWith("haz") || suf.startsWith("haj") || suf === "हज़ार" || suf === "हजार";
+    if (suf === "k" || thousandWord) value *= 1000;
     else if (suf.startsWith("lakh") || suf.startsWith("lac") || suf === "l") value *= 100000;
+    if (thousandWord) value = addTail(value, after);
     // Date-ish / unit-ish numbers are never money unless explicitly marked as money.
     const hasMoneyMarker = !!cur || !!suf;
     if (NOT_MONEY_AFTER.test(after) && !cur) continue;
@@ -73,12 +95,13 @@ export function extractAmounts(rawText: string): AmountSignals {
   }
 
   // Spelled-out: "twelve thousand", "twenty five thousand"
-  const wordRe = /\b((?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[\s-]*)+)\s*(thousand|hazaar|hazar|lakh|lac)\b/gi;
+  const wordRe = new RegExp(`\\b((?:(?:${WORDS}|hundred|and)[\\s-]*)+)\\s*(thousand|hazaar|hazar|hajaar|hajar|grand|lakh|lac)\\b`, "gi");
   while ((m = wordRe.exec(text))) {
     const base = wordsToNumber(m[1]);
     if (base == null) continue;
-    const mult = /^(thousand|hazaar|hazar)$/i.test(m[2]) ? 1000 : 100000;
-    push(base * mult);
+    const isK = /^(thousand|hazaar|hazar|hajaar|hajar|grand)$/i.test(m[2]);
+    const mult = isK ? 1000 : 100000;
+    push(isK ? addTail(base * mult, text.slice(m.index + m[0].length)) : base * mult);
   }
 
   // Hindi/Hinglish "12 hazaar" is caught by the numeric branch via the `hazaar` suffix.

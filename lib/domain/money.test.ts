@@ -43,3 +43,18 @@ test("money: INR formatting uses Indian grouping", () => {
 test("money: a pasted phone number is ambiguous, never a single amount", () => {
   assert.notEqual(amt("call 022 2345 6789").length, 1);
 });
+
+test("money: 'thousand' in every spelling, with hundreds after it", () => {
+  for (const [t, v] of [
+    ["11 thousand", 11000], ["11 Thousand only", 11000], ["11thousand", 11000], ["Rs 11 thousand", 11000], ["11 thousand rupees", 11000], ["I'd say around 11 thousand", 11000],
+    ["eleven thousand", 11000], ["Eleven Thousand", 11000], ["eleven thousand five hundred", 11500], ["11 thousand five hundred", 11500], ["11 thousand 500", 11500], ["eleven thousand and five hundred", 11500],
+    ["11.5 thousand", 11500], ["11 hazaar", 11000], ["11 hazar", 11000], ["11 hajaar", 11000], ["11 hajar", 11000], ["11 grand", 11000], ["11 thou", 11000], ["११ हज़ार", 11000], ["11 हजार", 11000],
+    ["twenty five thousand", 25000], ["one hundred twenty thousand", 120000],
+  ] as const) assert.deepEqual(amt(t), [v], t);
+});
+
+test("money: a number after 'thousand' that is not money is not added", () => {
+  assert.deepEqual(amt("11 thousand for 3 reels"), [11000]);
+  assert.deepEqual(amt("11 thousand, posting on 15th"), [11000]);
+  assert.deepEqual(amt("12 thousand 500 followers"), [12000]);
+});
